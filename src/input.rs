@@ -627,15 +627,15 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent) {
 }
 
 fn pane_at(app: &App, column: u16, row: u16) -> Option<usize> {
-    for index in 0..2 {
-        if let Some(layout) = &app.layout.panes[index] {
-            if rect_contains(layout.list, column, row) || rect_contains(layout.header, column, row)
-            {
-                return Some(index);
-            }
-        }
-    }
-    None
+    app.layout
+        .panes
+        .iter()
+        .enumerate()
+        .find_map(|(index, layout)| {
+            let layout = layout.as_ref()?;
+            (rect_contains(layout.list, column, row) || rect_contains(layout.header, column, row))
+                .then_some(index)
+        })
 }
 
 fn focus_pane(app: &mut App, index: usize) {
