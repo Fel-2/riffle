@@ -61,6 +61,7 @@ pub fn render(f: &mut Frame, area: Rect, app: &mut App, theme: &Theme) {
     let focused = app.focus == Focus::Sidebar;
     let cursor = app.sidebar_cursor;
     let width = area.width.saturating_sub(2) as usize;
+    let fuse_mounts = crate::state::fuse_mounts();
 
     for (screen_row, row) in rows
         .iter()
@@ -116,7 +117,11 @@ pub fn render(f: &mut Frame, area: Rect, app: &mut App, theme: &Theme) {
                 } else {
                     (theme.panel, theme.fg)
                 };
-                let icon = place_icon(name, path);
+                let icon = if fuse_mounts.iter().any(|(_, mount)| mount == path) {
+                    "\u{f10b}"
+                } else {
+                    place_icon(name, path)
+                };
                 let label_width = width.saturating_sub(3);
                 let label = utils::truncate(name, label_width);
                 let used = utils::display_width(&label);

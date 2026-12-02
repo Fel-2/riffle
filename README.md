@@ -258,6 +258,11 @@ Bookmarks added with `Ctrl+B` are stored in `~/.config/riffle/bookmarks.toml`
 and appear at the top of the sidebar. Bookmarks from `[[bookmarks]]` in
 `config.toml` are merged in as well.
 
+Below the root entry the sidebar lists devices: directories under `/media`,
+`/mnt` and `/run/media`, plus user FUSE mounts such as phone links
+(`fuse.nectarlink`) and the like, shown with a phone icon and refreshed while
+the sidebar is visible.
+
 ### Image preview modes
 
 | Mode | Behaviour |

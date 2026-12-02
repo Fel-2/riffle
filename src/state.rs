@@ -840,6 +840,7 @@ pub struct App {
     pub sidebar_gen: u64,
     pub sidebar_cursor: usize,
     pub sidebar_scroll: usize,
+    pub sidebar_refresh_at: Instant,
     pub theme: Theme,
     pub config: Config,
     pub preview: Preview,
@@ -936,6 +937,7 @@ impl App {
             sidebar_gen: 1,
             sidebar_cursor: 0,
             sidebar_scroll: 0,
+            sidebar_refresh_at: Instant::now(),
             theme,
             config,
             preview: Preview::empty(),
@@ -1054,6 +1056,10 @@ impl App {
             if status.at.elapsed() >= status.ttl {
                 self.status = None;
             }
+        }
+        if self.show_sidebar && self.sidebar_refresh_at.elapsed() >= Duration::from_secs(5) {
+            self.sidebar_refresh_at = Instant::now();
+            self.refresh_sidebar_targets();
         }
     }
 
@@ -1676,6 +1682,11 @@ fn fast_sidebar_targets(bookmarks: &[Bookmark]) -> Vec<(String, PathBuf)> {
 
 fn compute_sidebar_targets(bookmarks: &[Bookmark]) -> Vec<(String, PathBuf)> {
     let mut out = fast_sidebar_targets(bookmarks);
+    for fuse in fuse_mounts() {
+        if fuse.1.is_dir() && !out.iter().any(|(_, path)| path == &fuse.1) {
+            out.push(fuse);
+        }
+    }
     for base in ["/media", "/mnt", "/run/media"] {
         let base_path = PathBuf::from(base);
         if !base_path.is_dir() {
@@ -1705,6 +1716,70 @@ fn compute_sidebar_targets(bookmarks: &[Bookmark]) -> Vec<(String, PathBuf)> {
         }
     }
     out
+}
+
+pub fn fuse_mounts() -> Vec<(String, PathBuf)> {
+    let raw = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+    parse_fuse_mounts(&raw)
+}
+
+fn parse_fuse_mounts(raw: &str) -> Vec<(String, PathBuf)> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let mut fields = line.split(' ');
+        let _source = fields.next();
+        let (Some(target), Some(fstype)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        let Some(kind) = fstype.strip_prefix("fuse.") else {
+            continue;
+        };
+        if matches!(kind, "portal" | "gvfsd-fuse" | "lxcfs" | "rofiles-fuse") {
+            continue;
+        }
+        let path = PathBuf::from(unescape_mount_path(target));
+        let Some(label) = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.is_empty())
+        else {
+            continue;
+        };
+        out.push((format!("{} ({})", label, title_case(kind)), path));
+    }
+    out
+}
+
+fn unescape_mount_path(field: &str) -> String {
+    let bytes = field.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'\\' && index + 3 < bytes.len() {
+            let digits = &bytes[index + 1..index + 4];
+            if digits.iter().all(|digit| (b'0'..=b'7').contains(digit)) {
+                let value = digits
+                    .iter()
+                    .fold(0u16, |acc, digit| acc * 8 + (digit - b'0') as u16);
+                if value <= u8::MAX as u16 {
+                    out.push(value as u8);
+                    index += 4;
+                    continue;
+                }
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn title_case(name: &str) -> String {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
 }
 
 fn default_bookmarks() -> Vec<Bookmark> {
@@ -1892,6 +1967,22 @@ fn binary_preview(path: &Path, size: u64) -> PreviewContent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fuse_mounts_are_named_after_the_device() {
+        let raw = "\
+portal /run/user/1000/doc fuse.portal rw,nosuid 0 0
+nectarlink /home/fel/Nectarlink/Yithian\\040phone fuse.nectarlink rw,nosuid 0 0
+/dev/sda1 /mnt/ext ext4 rw,relatime 0 0
+";
+        let mounts = parse_fuse_mounts(raw);
+        assert_eq!(mounts.len(), 1);
+        assert_eq!(mounts[0].0, "Yithian phone (Nectarlink)");
+        assert_eq!(
+            mounts[0].1,
+            PathBuf::from("/home/fel/Nectarlink/Yithian phone")
+        );
+    }
 
     #[test]
     fn text_input_editing() {
