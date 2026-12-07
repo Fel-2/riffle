@@ -23,6 +23,11 @@ A fast, good-looking terminal file manager written in Rust with
   safe rename/create (never silently overwrites), trash with freedesktop
   metadata and undo, permanent delete with confirmation, archive
   extract/compress and KDE Connect sharing.
+- **System clipboard** — copied files land on the system clipboard as a
+  `text/uri-list`, so they can be pasted as files into other applications
+  (Dolphin, Nautilus, …), and files copied elsewhere can be pasted into the
+  current directory. Paths can be copied as plain text too, with an OSC 52
+  fallback when no clipboard tool is available.
 - **Git awareness** — branch name and per-file status (`M`, `A`, `D`, `?`, `U`)
   in the pane header and file list.
 - **Command palette** — every action is searchable with `Ctrl+P`, so you do not
@@ -42,6 +47,9 @@ A fast, good-looking terminal file manager written in Rust with
   icons with `icons = false` in the config if you do not have one).
 - Optional: `chafa` for the `chafa` image mode. The default `blocks` fallback
   needs nothing beyond a truecolor terminal.
+- Optional: `wl-clipboard` (Wayland) or `xclip`/`xsel` (X11) for system
+  clipboard file copy/paste; without them copying paths falls back to OSC 52,
+  which needs terminal support.
 - Optional: `git`, `zip`/`tar`/`unzip`/`7z`, `kdeconnect-cli` for the
   corresponding features.
 
@@ -143,6 +151,7 @@ riffle() {
 | `V` | Select all visible files |
 | `Esc` | Clear selection and filter |
 | `y` / `x` / `p` | Copy / cut / paste |
+| `v` | Paste files from the system clipboard |
 | `d` / `Del` | Move to trash |
 | `D` | Delete permanently (confirmation) |
 | `Ctrl+Z` | Undo last trash |
@@ -150,7 +159,7 @@ riffle() {
 | `a` / `A` | New file / new directory |
 | `e` | Open in `$EDITOR` |
 | `i` | File info |
-| `Y` | Copy path to the system clipboard (OSC 52) |
+| `Y` | Copy path to the system clipboard (OSC 52 fallback) |
 | `E` | Extract archive into a new directory |
 | `Z` | Compress selection |
 | `K` | Share via KDE Connect |
@@ -198,6 +207,22 @@ lines, `Esc` returns to the files, `Tab` moves to the next section.
 
 `Enter` apply, `Esc` cancel, arrows/Home/End move, `Ctrl+A` select all,
 `Ctrl+U` clear, `Ctrl+W` delete a word, `Ctrl+K` delete to end.
+
+### Clipboard
+
+`y` and `x` copy or cut the selection to riffle's internal clipboard **and**
+put the files on the system clipboard as a `text/uri-list`, so they can be
+pasted as files into other applications. `p` pastes riffle's clipboard, or the
+system clipboard if riffle has none; `v` always reads the system clipboard, so
+files copied in another file manager can be brought into the current
+directory. `Y` copies the selected paths as plain text.
+
+Cut is honoured inside riffle. When pasting into another application the files
+are copied, since the destination application decides what to do with them.
+
+Dragging a file from a GUI file manager into the terminal pastes its path;
+riffle reacts by revealing that file (or copying the paths into the current
+directory when several are pasted).
 
 ### Mouse
 

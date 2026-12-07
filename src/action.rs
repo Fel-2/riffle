@@ -4,6 +4,7 @@ use std::sync::mpsc::channel;
 use std::sync::Arc;
 use std::time::Instant;
 
+use crate::clipboard;
 use crate::filesystem::{FileClass, SortKey};
 use crate::ops;
 use crate::proc;
@@ -32,6 +33,7 @@ pub enum Action {
     Copy,
     Cut,
     Paste,
+    PasteFromClipboard,
     Trash,
     Delete,
     Rename,
@@ -107,6 +109,7 @@ impl Action {
             Action::Copy,
             Action::Cut,
             Action::Paste,
+            Action::PasteFromClipboard,
             Action::Trash,
             Action::Delete,
             Action::Rename,
@@ -178,6 +181,7 @@ impl Action {
             Action::Copy => "Copy",
             Action::Cut => "Cut",
             Action::Paste => "Paste",
+            Action::PasteFromClipboard => "Paste from system clipboard",
             Action::Trash => "Move to trash",
             Action::Delete => "Delete permanently",
             Action::Rename => "Rename",
@@ -267,6 +271,7 @@ impl Action {
             Action::Copy
             | Action::Cut
             | Action::Paste
+            | Action::PasteFromClipboard
             | Action::Trash
             | Action::Delete
             | Action::Rename
@@ -328,6 +333,7 @@ impl Action {
             Action::Copy => "y",
             Action::Cut => "x",
             Action::Paste => "p",
+            Action::PasteFromClipboard => "v",
             Action::Trash => "d del",
             Action::Delete => "D",
             Action::Rename => "r F2",
@@ -417,6 +423,7 @@ pub fn dispatch(app: &mut App, action: Action) -> Effect {
         Action::Copy => set_clipboard(app, false),
         Action::Cut => set_clipboard(app, true),
         Action::Paste => paste(app),
+        Action::PasteFromClipboard => paste_from_clipboard(app),
         Action::Trash => request_trash(app),
         Action::Delete => request_delete(app),
         Action::Rename => start_rename(app),
@@ -588,11 +595,13 @@ fn set_clipboard(app: &mut App, cut: bool) {
         return;
     }
     let count = paths.len();
+    let error = clipboard::copy_files(&paths).err();
     app.clipboard = Some(Clipboard { paths, cut });
-    app.set_info(format!(
-        "{} {count} item(s)",
-        if cut { "Cut" } else { "Copied" }
-    ));
+    let verb = if cut { "Cut" } else { "Copied" };
+    match error {
+        None => app.set_info(format!("{verb} {count} item(s)")),
+        Some(err) => app.set_warn(format!("{verb} {count} item(s) — clipboard: {err}")),
+    }
 }
 
 fn open_current(app: &mut App) -> Effect {
@@ -636,7 +645,7 @@ fn copy_paths(app: &mut App) {
         .map(|p| p.to_string_lossy().into_owned())
         .collect::<Vec<_>>()
         .join("\n");
-    match utils::osc52(&text) {
+    match clipboard::copy_text(&text) {
         Ok(()) => app.set_success(format!("Copied {} path(s)", paths.len())),
         Err(err) => app.set_error(format!("clipboard: {err}")),
     }
@@ -946,21 +955,91 @@ fn paste(app: &mut App) {
         app.set_error("Another operation is running");
         return;
     }
-    let Some(clipboard) = app.clipboard.clone() else {
-        app.set_info("Clipboard is empty");
+    if let Some(entry) = app.clipboard.clone() {
+        start_paste(app, entry);
+        return;
+    }
+    paste_from_clipboard(app);
+}
+
+fn paste_from_clipboard(app: &mut App) {
+    if app.task.is_some() {
+        app.set_error("Another operation is running");
+        return;
+    }
+    let base = app.current_dir();
+    let Some((paths, cut)) = clipboard::read_files() else {
+        app.set_info("No files on the system clipboard");
         return;
     };
+    let paths = paths
+        .into_iter()
+        .map(|path| utils::absolutize(&path, &base))
+        .collect::<Vec<_>>();
+    start_paste(app, Clipboard { paths, cut });
+}
+
+pub fn paste_paths(app: &mut App, text: &str) {
+    let base = app.current_dir();
+    let paths = clipboard::paths_from_text(text)
+        .into_iter()
+        .map(|path| utils::absolutize(&path, &base))
+        .collect::<Vec<_>>();
+    if paths.is_empty() {
+        return;
+    }
+    if paths.len() == 1 {
+        let path = paths.into_iter().next().unwrap();
+        if path.is_dir() {
+            if let Err(err) = app.navigate(path) {
+                app.set_error(err);
+            }
+            return;
+        }
+        let here = path.parent() == Some(base.as_path());
+        if !here {
+            if let Some(parent) = path.parent() {
+                if let Err(err) = app.navigate(parent.to_path_buf()) {
+                    app.set_error(err);
+                    return;
+                }
+            }
+            app.pending_select = Some(path.clone());
+        } else {
+            app.active_pane_mut().select_path(&path);
+            app.request_preview();
+        }
+        app.set_info(format!("Revealed {}", utils::shorten_home(&path)));
+        return;
+    }
+    let in_dir = paths
+        .iter()
+        .filter(|path| path.parent() == Some(base.as_path()))
+        .count();
+    if in_dir == paths.len() {
+        app.active_pane_mut().selection.extend(paths);
+        app.set_info(format!("Selected {in_dir} item(s)"));
+        return;
+    }
+    if app.task.is_some() {
+        app.set_error("Another operation is running");
+        return;
+    }
+    start_paste(app, Clipboard { paths, cut: false });
+}
+
+fn start_paste(app: &mut App, entry: Clipboard) {
     let dest = app.current_dir();
-    let total = clipboard.paths.len();
+    let total = entry.paths.len();
     let (tx, rx) = channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let cancel_worker = cancel.clone();
-    let label = if clipboard.cut { "Moving" } else { "Copying" };
-    let is_cut = clipboard.cut;
+    let label = if entry.cut { "Moving" } else { "Copying" };
+    let is_cut = entry.cut;
     std::thread::spawn(move || {
         let mut ok = 0;
         let mut errors = Vec::new();
-        for (index, path) in clipboard.paths.iter().enumerate() {
+        for (index, path) in entry.paths.iter().enumerate() {
             if cancel_worker.load(Ordering::Relaxed) {
                 errors.push("cancelled".into());
                 break;

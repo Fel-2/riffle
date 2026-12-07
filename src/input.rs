@@ -28,6 +28,7 @@ pub fn handle_event(app: &mut App, event: Event) -> Effect {
                         palette.refilter();
                     }
                 }
+                Mode::Normal => action::paste_paths(app, &text),
                 _ => {}
             }
             Effect::None
@@ -164,6 +165,7 @@ fn handle_key(app: &mut App, key: KeyEvent) -> Effect {
         KeyCode::Char('y') => Action::Copy,
         KeyCode::Char('x') => Action::Cut,
         KeyCode::Char('p') => Action::Paste,
+        KeyCode::Char('v') => Action::PasteFromClipboard,
         KeyCode::Char('d') | KeyCode::Delete => Action::Trash,
         KeyCode::Char('D') => Action::Delete,
         KeyCode::Char('r') | KeyCode::F(2) => Action::Rename,

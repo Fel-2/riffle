@@ -3,6 +3,7 @@ use std::process::ExitCode;
 
 mod action;
 mod app;
+mod clipboard;
 mod config;
 mod filesystem;
 mod imaging;
