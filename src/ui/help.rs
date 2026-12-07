@@ -33,7 +33,7 @@ const SECTIONS: &[Section] = &[
             ("esc", "clear selection / filter"),
             ("y / x / p", "copy / cut / paste"),
             ("v", "paste from system clipboard"),
-            ("d / del", "move to trash"),
+            ("d / del", "move to trash (delete, in trash)"),
             ("D", "delete permanently"),
             ("r / F2", "rename"),
             ("a / A", "new file / directory"),

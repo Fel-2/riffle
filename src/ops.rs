@@ -23,6 +23,23 @@ pub fn delete_path(path: &Path) -> Result<(), String> {
     }
 }
 
+pub fn purge_path(path: &Path) -> Result<(), String> {
+    delete_path(path)?;
+    drop_trash_info(path);
+    Ok(())
+}
+
+fn drop_trash_info(path: &Path) -> Option<()> {
+    let root = trash_root().ok()?;
+    if path.parent()? != root.join("files").as_path() {
+        return None;
+    }
+    let info = root
+        .join("info")
+        .join(format!("{}.trashinfo", path.file_name()?.to_string_lossy()));
+    fs::remove_file(info).ok()
+}
+
 pub fn create_file(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let name = validate_name(name)?;
     let path = dir.join(name);

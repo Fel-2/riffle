@@ -995,6 +995,13 @@ impl App {
         self.active_pane().dir.clone()
     }
 
+    pub fn in_trash(&self) -> bool {
+        match ops::trash_root() {
+            Ok(root) => self.current_dir().starts_with(root),
+            Err(_) => false,
+        }
+    }
+
     pub fn fuzzy(&self) -> bool {
         self.config.behavior.fuzzy
     }
@@ -1673,11 +1680,22 @@ fn fast_sidebar_targets(bookmarks: &[Bookmark]) -> Vec<(String, PathBuf)> {
         .iter()
         .map(|bookmark| (bookmark.name.clone(), PathBuf::from(&bookmark.path)))
         .collect();
+    if let Some(trash) = trash_target() {
+        if !out.iter().any(|(_, path)| path == &trash.1) {
+            out.push(trash);
+        }
+    }
     let root = PathBuf::from("/");
     if !out.iter().any(|(_, path)| path == &root) {
         out.push(("/ (root)".into(), root));
     }
     out
+}
+
+fn trash_target() -> Option<(String, PathBuf)> {
+    let files = ops::trash_root().ok()?.join("files");
+    std::fs::create_dir_all(&files).ok()?;
+    Some(("Trash".to_string(), files))
 }
 
 fn compute_sidebar_targets(bookmarks: &[Bookmark]) -> Vec<(String, PathBuf)> {

@@ -176,6 +176,7 @@ fn place_icon(name: &str, path: &std::path::Path) -> &'static str {
         "documents" | "document" => "\u{f02d}",
         "pictures" | "photos" => "\u{f03e}",
         "music" => "\u{f001}",
+        "trash" => "\u{f1f8}",
         "videos" | "video" => "\u{f03d}",
         _ => "\u{f07b}",
     }

@@ -153,7 +153,7 @@ riffle() {
 | `Esc` | Clear selection and filter |
 | `y` / `x` / `p` | Copy / cut / paste |
 | `v` | Paste files from the system clipboard |
-| `d` / `Del` | Move to trash |
+| `d` / `Del` | Move to trash (deletes permanently when run inside the trash) |
 | `D` | Delete permanently (confirmation) |
 | `Ctrl+Z` | Undo last trash |
 | `r` / `F2` | Rename (the stem is preselected) |
@@ -289,7 +289,8 @@ transparent = false
 
 Bookmarks added with `Ctrl+B` are stored in `~/.config/riffle/bookmarks.toml`
 and appear at the top of the sidebar. Bookmarks from `[[bookmarks]]` in
-`config.toml` are merged in as well.
+`config.toml` are merged in as well. The Trash entry opens the XDG trash
+(`~/.local/share/Trash/files`, or `$XDG_DATA_HOME/Trash/files`).
 
 Below the root entry the sidebar lists devices: directories under `/media`,
 `/mnt` and `/run/media`, plus user FUSE mounts such as phone links

@@ -890,6 +890,17 @@ fn request_trash(app: &mut App) {
     if paths.is_empty() {
         return;
     }
+    if app.in_trash() {
+        app.confirm = Some(Confirm {
+            title: "Delete from trash?".into(),
+            message: format!("Delete {} permanently?", ops::describe_paths(&paths)),
+            detail: "Items deleted from the trash cannot be recovered.".into(),
+            action: ConfirmAction::Delete(paths),
+            destructive: true,
+        });
+        app.mode = Mode::Confirm;
+        return;
+    }
     if app.config.behavior.confirm_trash {
         app.confirm = Some(Confirm {
             title: "Move to trash?".into(),
@@ -986,7 +997,7 @@ fn spawn_delete(app: &mut App, paths: Vec<PathBuf>) {
                 done: index,
                 current: name,
             });
-            match ops::delete_path(path) {
+            match ops::purge_path(path) {
                 Ok(()) => ok += 1,
                 Err(err) => errors.push(err),
             }
