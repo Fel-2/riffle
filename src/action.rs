@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use crate::clipboard;
 use crate::filesystem::{FileClass, SortKey};
+use crate::imaging;
 use crate::ops;
 use crate::proc;
 use crate::state::{
@@ -42,6 +43,7 @@ pub enum Action {
     Edit,
     Info,
     CopyPath,
+    CopyImage,
     OpenTerminal,
     Extract,
     Compress,
@@ -119,6 +121,7 @@ impl Action {
             Action::SelectAll,
             Action::ClearSelection,
             Action::CopyPath,
+            Action::CopyImage,
             Action::OpenTerminal,
             Action::Extract,
             Action::Compress,
@@ -190,6 +193,7 @@ impl Action {
             Action::Edit => "Open in editor",
             Action::Info => "File info",
             Action::CopyPath => "Copy path to clipboard",
+            Action::CopyImage => "Copy image to clipboard",
             Action::OpenTerminal => "Open terminal here",
             Action::Extract => "Extract archive",
             Action::Compress => "Compress to archive",
@@ -272,6 +276,7 @@ impl Action {
             | Action::Cut
             | Action::Paste
             | Action::PasteFromClipboard
+            | Action::CopyImage
             | Action::Trash
             | Action::Delete
             | Action::Rename
@@ -342,6 +347,7 @@ impl Action {
             Action::Edit => "e",
             Action::Info => "i",
             Action::CopyPath => "Y",
+            Action::CopyImage => "ctrl+y",
             Action::OpenTerminal => "T",
             Action::Extract => "E",
             Action::Compress => "Z",
@@ -432,6 +438,7 @@ pub fn dispatch(app: &mut App, action: Action) -> Effect {
         Action::Edit => return edit_current(app),
         Action::Info => show_info(app),
         Action::CopyPath => copy_paths(app),
+        Action::CopyImage => copy_image(app),
         Action::OpenTerminal => {
             if let Err(err) = proc::open_terminal(&app.current_dir(), &app.config) {
                 app.set_error(err);
@@ -649,6 +656,58 @@ fn copy_paths(app: &mut App) {
         Ok(()) => app.set_success(format!("Copied {} path(s)", paths.len())),
         Err(err) => app.set_error(format!("clipboard: {err}")),
     }
+}
+
+fn copy_image(app: &mut App) {
+    if app.task.is_some() {
+        app.set_error("Another operation is running");
+        return;
+    }
+    let Some(entry) = app.active_pane().cursor_entry().cloned() else {
+        return;
+    };
+    if entry.class != FileClass::Image {
+        app.set_error("Not an image");
+        return;
+    }
+    let path = entry.path.clone();
+    let name = entry.name.clone();
+    let (tx, rx) = channel();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let worker_name = name.clone();
+    std::thread::spawn(move || {
+        let result = imaging::png_bytes(&path).and_then(|png| {
+            let size = png.len() as u64;
+            clipboard::copy_image(&png).map(|()| size)
+        });
+        let (ok, total, errors, note) = match result {
+            Ok(size) => (
+                1,
+                1,
+                Vec::new(),
+                Some(format!(
+                    "Copied {worker_name} as PNG ({})",
+                    utils::format_size(size)
+                )),
+            ),
+            Err(err) => (0, 1, vec![err], None),
+        };
+        let _ = tx.send(TaskMsg::Done {
+            ok,
+            total,
+            errors,
+            note,
+        });
+    });
+    app.task = Some(Task {
+        label: "Copying image".into(),
+        rx,
+        done: 0,
+        total: 1,
+        current: name,
+        cancel,
+        started: Instant::now(),
+    });
 }
 
 fn start_rename(app: &mut App) {

@@ -26,8 +26,9 @@ A fast, good-looking terminal file manager written in Rust with
 - **System clipboard** — copied files land on the system clipboard as a
   `text/uri-list`, so they can be pasted as files into other applications
   (Dolphin, Nautilus, …), and files copied elsewhere can be pasted into the
-  current directory. Paths can be copied as plain text too, with an OSC 52
-  fallback when no clipboard tool is available.
+  current directory. Images can be copied as PNG for pasting into chat apps,
+  and paths can be copied as plain text, with an OSC 52 fallback when no
+  clipboard tool is available.
 - **Git awareness** — branch name and per-file status (`M`, `A`, `D`, `?`, `U`)
   in the pane header and file list.
 - **Command palette** — every action is searchable with `Ctrl+P`, so you do not
@@ -160,6 +161,7 @@ riffle() {
 | `e` | Open in `$EDITOR` |
 | `i` | File info |
 | `Y` | Copy path to the system clipboard (OSC 52 fallback) |
+| `Ctrl+Y` | Copy the image under the cursor to the clipboard as PNG |
 | `E` | Extract archive into a new directory |
 | `Z` | Compress selection |
 | `K` | Share via KDE Connect |
@@ -219,6 +221,12 @@ directory. `Y` copies the selected paths as plain text.
 
 Cut is honoured inside riffle. When pasting into another application the files
 are copied, since the destination application decides what to do with them.
+
+`Ctrl+Y` copies the image under the cursor to the clipboard as `image/png`,
+which is what chat applications such as Discord accept for an inline paste.
+Other formats are re-encoded (animated GIFs become a still frame, JPEG XL is
+supported); PNG files are passed through untouched. Large photos are decoded
+in full, so the pasted PNG can be several times larger than the source file.
 
 Dragging a file from a GUI file manager into the terminal pastes its path;
 riffle reacts by revealing that file (or copying the paths into the current

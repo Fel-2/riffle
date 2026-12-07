@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -75,6 +75,16 @@ pub fn copy_files(paths: &[PathBuf]) -> Result<(), String> {
     write(backend, Some("text/uri-list"), data.as_bytes())
 }
 
+pub fn copy_image(png: &[u8]) -> Result<(), String> {
+    let Some(backend) = Backend::detect() else {
+        return Err("no clipboard tool installed (wl-clipboard or xclip)".into());
+    };
+    if !backend.supports_mime() {
+        return Err("the available clipboard tool cannot copy images".into());
+    }
+    write(backend, Some("image/png"), png)
+}
+
 pub fn read_files() -> Option<(Vec<PathBuf>, bool)> {
     let backend = Backend::detect()?;
     if !backend.supports_mime() {
@@ -139,26 +149,26 @@ fn write(backend: Backend, mime: Option<&str>, data: &[u8]) -> Result<(), String
     let mut child = cmd
         .spawn()
         .map_err(|err| format!("{}: {err}", program_name(backend)))?;
+    let mut stderr = child.stderr.take();
     {
         let mut stdin = child.stdin.take().ok_or("clipboard: no stdin")?;
         stdin.write_all(data).map_err(|err| err.to_string())?;
     }
-    let output = child
-        .wait_with_output()
+    let status = child
+        .wait()
         .map_err(|err| format!("{}: {err}", program_name(backend)))?;
-    if output.status.success() {
-        Ok(())
+    if status.success() {
+        return Ok(());
+    }
+    let mut message = String::new();
+    if let Some(pipe) = stderr.as_mut() {
+        let _ = pipe.read_to_string(&mut message);
+    }
+    let stderr = message.trim();
+    if stderr.is_empty() {
+        Err(format!("{} exited with {status}", program_name(backend)))
     } else {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        if stderr.is_empty() {
-            Err(format!(
-                "{} exited with {}",
-                program_name(backend),
-                output.status
-            ))
-        } else {
-            Err(stderr)
-        }
+        Err(stderr.to_string())
     }
 }
 

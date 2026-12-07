@@ -125,6 +125,7 @@ fn handle_key(app: &mut App, key: KeyEvent) -> Effect {
             KeyCode::Char('b') => action::dispatch(app, Action::Bookmark),
             KeyCode::Char('g') => action::dispatch(app, Action::GoTo),
             KeyCode::Char('z') => action::dispatch(app, Action::Undo),
+            KeyCode::Char('y') => action::dispatch(app, Action::CopyImage),
             KeyCode::Char('d') => action::dispatch(app, Action::PageDown),
             KeyCode::Char('u') => action::dispatch(app, Action::PageUp),
             _ => Effect::None,

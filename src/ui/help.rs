@@ -40,6 +40,7 @@ const SECTIONS: &[Section] = &[
             ("e", "open in editor"),
             ("i", "file info"),
             ("Y", "copy path to clipboard"),
+            ("ctrl+y", "copy image to clipboard"),
             ("E / Z", "extract / compress"),
             ("K", "share via KDE Connect"),
         ],

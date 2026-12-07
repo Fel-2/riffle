@@ -57,9 +57,29 @@ pub fn decode(path: &Path) -> Option<DynamicImage> {
     reader.decode().ok()
 }
 
+/// PNG bytes for the system clipboard. PNG files are passed through as they
+/// are; other formats (including JPEG XL) are decoded and re-encoded, since
+/// pasting normally only offers `image/png`.
+pub fn png_bytes(path: &Path) -> Result<Vec<u8>, String> {
+    let data = std::fs::read(path).map_err(|err| err.to_string())?;
+    if data.starts_with(&[0x89, b'P', b'N', b'G']) {
+        return Ok(data);
+    }
+    if data.len() as u64 > MAX_FILE_BYTES {
+        return Err("image is too large to copy".into());
+    }
+    let image = decode(path).ok_or("cannot decode image")?;
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .map_err(|err| err.to_string())?;
+    Ok(cursor.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::GenericImageView;
     use std::io::Write;
 
     fn write_file(dir: &Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
@@ -89,5 +109,26 @@ mod tests {
             decode(&path).map(|image| image.to_rgb8().dimensions()),
             Some((3, 2))
         );
+    }
+
+    #[test]
+    fn png_bytes_passes_png_through() {
+        let t = tempfile::tempdir().unwrap();
+        let path = t.path().join("image.png");
+        image::RgbImage::new(3, 2).save(&path).unwrap();
+        let data = png_bytes(&path).unwrap();
+        let decoded = image::load_from_memory(&data).unwrap();
+        assert_eq!(decoded.dimensions(), (3, 2));
+    }
+
+    #[test]
+    fn png_bytes_reencodes_other_formats() {
+        let t = tempfile::tempdir().unwrap();
+        let path = t.path().join("image.bmp");
+        image::RgbImage::new(4, 3).save(&path).unwrap();
+        let data = png_bytes(&path).unwrap();
+        assert!(data.starts_with(&[0x89, b'P', b'N', b'G']));
+        let decoded = image::load_from_memory(&data).unwrap();
+        assert_eq!(decoded.dimensions(), (4, 3));
     }
 }
